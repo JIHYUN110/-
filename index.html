@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#f4f7fd">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="터치실험">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>터치 정확도 실험</title>
+<style>
+  :root { --bg:#f4f7fd; --ink:#2b3040; --sub:#6b7385; --blue:#2f6bef; --card:#fff; --line:#d9e0ee; --red:#e0533d; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--ink);
+    font-family:-apple-system,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;
+    overscroll-behavior:none; }
+  body { display:flex; justify-content:center; }
+  #app { position:relative; width:100%; max-width:393px; height:100dvh; max-height:852px; overflow:hidden;
+    background:var(--bg); user-select:none; -webkit-user-select:none; touch-action:none; }
+  @media (min-width:600px){ body{align-items:center; background:#dfe5f2;} #app{box-shadow:0 0 0 2px #aab4cc;} }
+
+  .screen { position:absolute; inset:0; padding:28px 22px; overflow:auto; touch-action:pan-y; display:none; }
+  .screen.on { display:block; }
+  h1 { font-size:24px; margin:0 0 6px; } h2 { font-size:20px; margin:0 0 10px; }
+  p { color:var(--sub); line-height:1.55; margin:8px 0; font-size:15px; }
+  label { display:block; font-weight:600; margin:16px 0 6px; font-size:14px; }
+  input[type=text],input[type=number] { width:100%; font-size:18px; padding:12px; border:1px solid var(--line); border-radius:10px; background:#fff; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px 16px; margin:14px 0; }
+  .card li { margin:4px 0; color:var(--sub); font-size:14px; line-height:1.5; }
+  .btn { display:block; width:100%; margin-top:20px; padding:16px; font-size:18px; font-weight:700; color:#fff; background:var(--blue); border:0; border-radius:12px; }
+  .btn.ghost { background:#fff; color:var(--blue); border:1px solid var(--blue); margin-top:10px; }
+  .big { font-size:44px; font-weight:800; color:var(--blue); margin:10px 0; }
+  .center { text-align:center; padding-top:120px; }
+
+  #hud { position:absolute; top:0; left:0; right:0; height:0; pointer-events:none; }
+  #progress { position:absolute; top:4px; left:0; right:0; text-align:center; font-size:11px; color:#9aa3b8; pointer-events:none; z-index:5; }
+  #stage { position:absolute; inset:0; background:#fff; touch-action:none; }
+  .gridline { position:absolute; background:#eef1f8; pointer-events:none; }
+  .btnbox { position:absolute; border-radius:12px; background:#cdd5e6; pointer-events:none; }
+  .btnbox.target { background:var(--blue); display:flex; align-items:center; justify-content:center; color:#fff; font-weight:800; }
+  .startdot { position:absolute; width:64px; height:64px; margin:-32px 0 0 -32px; border-radius:50%; background:rgba(224,83,61,.38); color:rgba(150,40,25,.8); font-weight:800; font-size:13px; display:flex; align-items:center; justify-content:center; pointer-events:none; }
+  .ripple { position:absolute; width:14px; height:14px; margin:-7px 0 0 -7px; border-radius:50%; background:rgba(224,83,61,.55); pointer-events:none; }
+  .ripple.ok { background:rgba(40,170,100,.5); }
+
+  table { border-collapse:collapse; width:100%; font-size:11px; text-align:center; }
+  th,td { border:1px solid var(--line); padding:5px 1px; background:#fff; }
+  th { background:#e6ecf8; }
+  .hot { background:#fde3dd; }
+  .small { font-size:12px; color:var(--sub); }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- 1. 설정 -->
+  <section class="screen on" id="s-setup">
+    <h1>터치 정확도 실험</h1>
+    <p>앱 UI 버튼 크기·배치에 따른 오터치율 측정 (6조)</p>
+    <label>참가자 번호 (1~12)</label>
+    <input type="number" id="pid" min="1" max="99" inputmode="numeric" placeholder="예: 1">
+    <div class="card"><ul>
+      <li>자세: <b>앉은 상태</b>, <b>오른손 한 손 엄지</b>로만 조작</li>
+      <li>화면에 <b style="color:#2f6bef">파란 버튼</b>이 나타나면 최대한 정확히 누르세요.</li>
+      <li>화면 중앙의 <b style="color:#e0533d">빨간 원</b>에 엄지를 올려 두고 대기하세요. 파란 버튼이 나타나면 누르고, 다시 빨간 원으로 엄지를 돌려놓으세요.</li>
+      <li>파란 버튼 주변의 회색 버튼은 누르면 안 됩니다.</li>
+      <li>크기 5단계 × 위치 9구역 = 45조건, 크기별로 묶어 진행</li>
+    </ul></div>
+    <p class="small">크기 순서는 참가자 번호에 따라 자동으로 균형 배치(라틴방격)됩니다. 버튼 크기는 화면 CSS px(=pt) 기준이며 폰 화면 너비 393pt(아이폰 16)를 전제로 합니다.</p>
+    <p id="msg" style="color:#e0533d;margin:6px 0 0"></p>
+    <button class="btn" id="btn-start">연습 시작</button>
+  </section>
+
+  <!-- 2. 안내 / 휴식 -->
+  <section class="screen" id="s-info">
+    <div class="center">
+      <p id="info-sub"></p>
+      <div class="big" id="info-title"></div>
+      <p id="info-desc"></p>
+      <button class="btn" id="btn-next">시작</button>
+    </div>
+  </section>
+
+  <!-- 3. 실험 -->
+  <section class="screen" id="s-trial" style="padding:0;overflow:hidden;touch-action:none;">
+    <div id="progress"></div>
+    <div id="stage"></div>
+  </section>
+
+  <!-- 4. 결과 -->
+  <section class="screen" id="s-result">
+    <h2>실험 완료 👏</h2>
+    <p id="res-sum"></p>
+    <div class="card" style="padding:8px">
+      <div class="small" style="margin:4px">크기별 · 위치별 오터치율(%)<br>위치 번호: 1 2 3 / 4 5 6 / 7 8 9 (좌상→우하)</div>
+      <table id="res-table"></table>
+    </div>
+    <button class="btn" id="btn-csv">CSV 파일로 저장</button>
+    <button class="btn ghost" id="btn-copy">CSV 복사 (시행별 원자료)</button>
+    <p class="small" id="copy-msg">복사가 안 되면 아래 상자를 길게 눌러 전체 선택 후 복사하세요.</p>
+    <textarea id="csv-box" readonly style="width:100%;height:110px;font-size:11px;border:1px solid var(--line);border-radius:8px"></textarea>
+    <button class="btn ghost" id="btn-restart">처음으로</button>
+  </section>
+</div>
+
+<script>
+(() => {
+  const SIZES = [32, 44, 56, 68, 80];   // pt (CSS px)
+  const GAP = 12;                       // 버튼 간격 고정
+  const ITI = 450;                      // 시행 간 간격(ms)
+  const $ = id => document.getElementById(id);
+  const app = $('app'), stage = $('stage');
+
+  let S = null; // 세션 상태
+
+  const show = id => {
+    document.querySelectorAll('.screen').forEach(e => e.classList.toggle('on', e.id === id));
+  };
+  const shuffle = a => { for (let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; };
+
+  // 라틴방격: 참가자 번호에 따라 크기 순서를 순환
+  const sizeOrder = pid => { const k = (pid-1) % 5; return SIZES.map((_,i)=>SIZES[(i+k)%5]); };
+
+  function stageSize(){ return { W: app.clientWidth, H: app.clientHeight }; }
+
+  // 목표 및 이웃 버튼 사각형 계산 (3x3 셀 중앙에 목표, 4방향 이웃은 화면 안에 들어올 때만 표시)
+  function layout(size, cell){
+    const {W,H} = stageSize();
+    const col = cell % 3, row = Math.floor(cell/3);
+    const cx = (col + .5) * W/3, cy = (row + .5) * H/3;
+    const mk = (x,y) => ({ x:x-size/2, y:y-size/2, w:size, h:size });
+    const target = mk(cx,cy);
+    const d = size + GAP;
+    const cand = [[-d,0],[d,0],[0,-d],[0,d]];
+    const neighbors = cand.map(([dx,dy]) => mk(cx+dx,cy+dy))
+      .filter(r => r.x >= 0 && r.y >= 0 && r.x+r.w <= W && r.y+r.h <= H);
+    return { target, neighbors, W, H };
+  }
+
+  function buildTrials(size, reps){
+    const t = [];
+    for (let c=0;c<9;c++) for (let r=0;r<reps;r++) t.push({ size, cell:c });
+    return shuffle(t);
+  }
+
+  // ---------- 흐름 ----------
+  $('btn-start').onclick = () => {
+    const pid = parseInt($('pid').value,10);
+    const reps = 5;
+    if (!pid || pid < 1) { $('msg').textContent='참가자 번호를 입력하세요.'; return; }
+    
+    const order = sizeOrder(pid);
+    S = { pid, reps, order, blocks: order.map(sz => buildTrials(sz, reps)),
+          practice: shuffle([[56,4],[56,8],[56,0],[56,5],[56,2]]),
+          phase:'practice', bi:0, ti:0, log:[], trial:null, busy:false, shownAt:0, trialNo:0 };
+    info('연습', '연습 5회', '실제 기록되지 않습니다.\n파란 버튼을 정확히 눌러보세요.', startPractice);
+  };
+
+  function info(sub, title, desc, cb, btnText='시작'){
+    $('info-sub').textContent = sub; $('info-title').textContent = title;
+    $('info-desc').innerHTML = desc.replace(/\n/g,'<br>');
+    $('btn-next').textContent = btnText;
+    $('btn-next').onclick = cb; show('s-info');
+  }
+
+  function startPractice(){ S.phase='practice'; S.pi=0; show('s-trial'); nextTrial(); }
+
+  function startBlock(){
+    const sz = S.order[S.bi];
+    info(`블록 ${S.bi+1} / 5`, `${sz}pt`, `버튼 크기 ${sz}pt (≈${(sz*0.166).toFixed(1)}mm)\n준비되면 시작을 누르세요.\n(${S.blocks[S.bi].length}회)`, () => { S.phase='main'; S.ti=0; show('s-trial'); nextTrial(); });
+  }
+
+  function currentTrialSpec(){
+    return S.phase==='practice'
+      ? { size:S.practice[S.pi][0], cell:S.practice[S.pi][1] }
+      : S.blocks[S.bi][S.ti];
+  }
+
+  function nextTrial(){
+    // 종료 판정
+    if (S.phase==='practice' && S.pi >= S.practice.length){
+      info('연습 끝', '본 실험', '5개 블록, 총 '+(S.reps*45)+'회입니다.\n블록 사이에 쉬어도 됩니다.', startBlock); return;
+    }
+    if (S.phase==='main' && S.ti >= S.blocks[S.bi].length){
+      S.bi++;
+      if (S.bi >= S.blocks.length){ finish(); return; }
+      info('휴식', '잠깐 쉬세요', `블록 ${S.bi} 완료 (${S.bi}/5)\n준비되면 다음으로.`, startBlock, '다음 블록'); return;
+    }
+    const spec = currentTrialSpec();
+    const L = layout(spec.size, spec.cell);
+    stage.innerHTML = '';
+    // 3x3 구분선
+    [1,2].forEach(i => {
+      const v = document.createElement('div'); v.className='gridline';
+      Object.assign(v.style,{left:(L.W*i/3)+'px',top:0,width:'1px',height:'100%'}); stage.appendChild(v);
+      const h = document.createElement('div'); h.className='gridline';
+      Object.assign(h.style,{top:(L.H*i/3)+'px',left:0,height:'1px',width:'100%'}); stage.appendChild(h);
+    });
+    const draw = (r, cls) => {
+      const d = document.createElement('div'); d.className = 'btnbox '+cls;
+      Object.assign(d.style,{left:r.x+'px',top:r.y+'px',width:r.w+'px',height:r.h+'px'});
+      stage.appendChild(d); return d;
+    };
+    const dot = document.createElement('div'); dot.className = 'startdot'; dot.textContent = '엄지';
+    dot.style.left = (L.W/2)+'px'; dot.style.top = (L.H/2)+'px'; stage.appendChild(dot);
+    L.neighbors.forEach(n => draw(n,''));
+    draw(L.target,'target');
+    S.trial = { spec, L };
+    const tot = S.phase==='practice' ? S.practice.length : S.reps*45;
+    const done = S.phase==='practice' ? S.pi : S.bi*S.reps*9 + S.ti;
+    $('progress').textContent = (S.phase==='practice' ? '연습 ' : '') + (done+1) + ' / ' + tot;
+    S.busy = false; S.shownAt = performance.now();
+  }
+
+  const inside = (x,y,r) => x>=r.x && x<=r.x+r.w && y>=r.y && y<=r.y+r.h;
+
+  stage.addEventListener('pointerdown', e => {
+    if (!S || !S.trial || S.busy) return;
+    e.preventDefault();
+    const rect = stage.getBoundingClientRect();
+    const x = e.clientX - rect.left, y = e.clientY - rect.top;
+    const { spec, L } = S.trial;
+    // 중앙 빨간 원 위에 엄지를 올려두는 터치(목표 버튼 밖)는 무시
+    if (Math.hypot(x - L.W/2, y - L.H/2) <= 32 && !inside(x,y,L.target)) return;
+    S.busy = true;
+    const rt = Math.round(performance.now() - S.shownAt);
+    let hit = 0, kind = 'empty';
+    if (inside(x,y,L.target)) { hit = 1; kind = 'target'; }
+    else if (L.neighbors.some(n => inside(x,y,n))) kind = 'neighbor';
+
+    const rp = document.createElement('div'); rp.className = 'ripple'+(hit?' ok':'');
+    rp.style.left = x+'px'; rp.style.top = y+'px'; stage.appendChild(rp);
+
+    if (S.phase === 'main'){
+      const T = L.target;
+      S.log.push({
+        participant:S.pid, block:S.bi+1, trial_in_block:S.ti+1, trial_no:++S.trialNo,
+        size_pt:spec.size, cell:spec.cell+1, row:Math.floor(spec.cell/3)+1, col:(spec.cell%3)+1,
+        gap_pt:GAP, n_neighbors:L.neighbors.length,
+        touch_x:x.toFixed(1), touch_y:y.toFixed(1),
+        target_cx:(T.x+T.w/2).toFixed(1), target_cy:(T.y+T.h/2).toFixed(1),
+        offset_x:(x-(T.x+T.w/2)).toFixed(1), offset_y:(y-(T.y+T.h/2)).toFixed(1),
+        hit, miss:hit?0:1, miss_type:kind, rt_ms:rt,
+        stage_w:L.W, stage_h:L.H, timestamp:new Date().toISOString()
+      });
+      S.ti++;
+    } else S.pi++;
+    S.trial = null;
+    setTimeout(nextTrial, ITI);
+  }, { passive:false });
+
+  // ---------- 결과 ----------
+  function finish(){
+    show('s-result');
+    const n = S.log.length, miss = S.log.filter(r=>r.miss).length;
+    $('res-sum').textContent = `참가자 ${S.pid} · 총 ${n}회 · 전체 오터치율 ${(miss/n*100).toFixed(1)}%`;
+    const rows = ['<tr><th>크기</th>'+[1,2,3,4,5,6,7,8,9].map(i=>`<th>${i}</th>`).join('')+'<th>전체</th></tr>'];
+    SIZES.forEach(sz => {
+      let tr = `<tr><th>${sz}</th>`;
+      for (let c=1;c<=9;c++){
+        const a = S.log.filter(r=>r.size_pt===sz && r.cell===c);
+        const m = a.length ? a.filter(r=>r.miss).length/a.length*100 : 0;
+        tr += `<td class="${m>=40?'hot':''}">${m.toFixed(0)}</td>`;
+      }
+      const all = S.log.filter(r=>r.size_pt===sz);
+      tr += `<td><b>${(all.filter(r=>r.miss).length/all.length*100).toFixed(0)}</b></td></tr>`;
+      rows.push(tr);
+    });
+    $('res-table').innerHTML = rows.join('');
+    saveLocal();
+  }
+
+  const toCSV = () => {
+    const keys = Object.keys(S.log[0]);
+    return '﻿' + [keys.join(',')].concat(S.log.map(r => keys.map(k=>r[k]).join(','))).join('\n');
+  };
+  function saveLocal(){ try { localStorage.setItem('touchexp_p'+S.pid, toCSV()); } catch(e){} }
+
+  $('btn-csv').onclick = () => {
+    const blob = new Blob([toCSV()], {type:'text/csv;charset=utf-8'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = `touch_experiment_P${S.pid}.csv`;
+    document.body.appendChild(a); a.click(); a.remove();
+  };
+  $('btn-copy').onclick = async () => {
+    const box = $('csv-box'); box.value = toCSV(); box.focus(); box.select();
+    try { await navigator.clipboard.writeText(box.value); $('copy-msg').textContent = '복사되었습니다. 메모/메신저에 붙여넣어 CSV로 저장하세요.'; }
+    catch(e){ $('copy-msg').textContent = '자동 복사 실패: 상자가 선택되어 있으니 복사하세요.'; }
+  };
+  let armed = false;
+  $('btn-restart').onclick = () => {
+    if (!armed) { armed = true; $('btn-restart').textContent = '데이터가 사라집니다. 한 번 더 누르면 처음으로'; return; }
+    armed = false; $('btn-restart').textContent = '처음으로'; S = null; $('pid').value=''; show('s-setup');
+  };
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+})();
+</script>
+
+
+</body>
+</html>
