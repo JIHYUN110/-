@@ -38,7 +38,6 @@
   #hud { position:absolute; top:0; left:0; right:0; height:0; pointer-events:none; }
   #progress { position:absolute; top:4px; left:0; right:0; text-align:center; font-size:11px; color:#9aa3b8; pointer-events:none; z-index:5; }
   #stage { position:absolute; inset:0; background:#fff; touch-action:none; }
-  .gridline { position:absolute; background:#eef1f8; pointer-events:none; }
   .btnbox { position:absolute; border-radius:12px; background:#cdd5e6; pointer-events:none; }
   .btnbox.target { background:var(--blue); display:flex; align-items:center; justify-content:center; color:#fff; font-weight:800; }
   .startdot { position:absolute; width:64px; height:64px; margin:-32px 0 0 -32px; border-radius:50%; background:rgba(224,83,61,.38); color:rgba(150,40,25,.8); font-weight:800; font-size:13px; display:flex; align-items:center; justify-content:center; pointer-events:none; }
@@ -66,7 +65,7 @@
       <li>화면에 <b style="color:#2f6bef">파란 버튼</b>이 나타나면 최대한 정확히 누르세요.</li>
       <li>화면 중앙의 <b style="color:#e0533d">빨간 원</b>에 엄지를 올려 두고 대기하세요. 파란 버튼이 나타나면 누르고, 다시 빨간 원으로 엄지를 돌려놓으세요.</li>
       <li>파란 버튼 주변의 회색 버튼은 누르면 안 됩니다.</li>
-      <li>크기 5단계 × 위치 9구역 = 45조건, 크기별로 묶어 진행</li>
+      <li>버튼은 무작위 위치에 나타남. 크기 5단계 × 45회, 크기별로 묶어 진행</li>
     </ul></div>
     <p class="small">크기 순서는 참가자 번호에 따라 자동으로 균형 배치(라틴방격)됩니다. 버튼 크기는 화면 CSS px(=pt) 기준이며 폰 화면 너비 393pt(아이폰 16)를 전제로 합니다.</p>
     <p id="msg" style="color:#e0533d;margin:6px 0 0"></p>
@@ -125,17 +124,38 @@
 
   function stageSize(){ return { W: app.clientWidth, H: app.clientHeight }; }
 
-  // 목표 및 이웃 버튼 사각형 계산 (3x3 셀 중앙에 목표, 4방향 이웃은 화면 안에 들어올 때만 표시)
+  const DOT_R = 32;                     // 빨간 원(엄지 대기) 반지름
+  const EDGE = 8;                       // 목표 버튼과 화면 가장자리의 최소 여백
+  const MAXS = Math.max(...SIZES);      // 위치 범위는 크기와 무관하게 최대 크기 기준
+
+  // 사각형과 화면 중앙 원의 최단 거리
+  const distToCenter = (r, W, H) => Math.hypot(
+    Math.max(r.x - W/2, 0, W/2 - (r.x+r.w)),
+    Math.max(r.y - H/2, 0, H/2 - (r.y+r.h)));
+
+  // 지정 구역(3x3) 안에서 목표 중심을 무작위 추출 (구역 경계선에서 1pt 안쪽)
+  function randomCenter(cell, W, H){
+    const col = cell % 3, row = Math.floor(cell/3);
+    const range = (i, len) => [Math.max(i*len/3 + 1, MAXS/2 + EDGE), Math.min((i+1)*len/3 - 1, len - MAXS/2 - EDGE)];
+    const [x0,x1] = range(col, W), [y0,y1] = range(row, H);
+    let cx, cy, n = 0;
+    do {
+      cx = x0 + Math.random()*(x1-x0);
+      cy = y0 + Math.random()*(y1-y0);
+    } while (distToCenter({ x:cx-MAXS/2, y:cy-MAXS/2, w:MAXS, h:MAXS }, W, H) < DOT_R + EDGE && ++n < 1000);
+    return { cx, cy };
+  }
+
+  // 목표 및 이웃 버튼 사각형 계산 (4방향 이웃은 화면 안에 들어오고 빨간 원과 겹치지 않을 때만 표시)
   function layout(size, cell){
     const {W,H} = stageSize();
-    const col = cell % 3, row = Math.floor(cell/3);
-    const cx = (col + .5) * W/3, cy = (row + .5) * H/3;
+    const {cx,cy} = randomCenter(cell, W, H);
     const mk = (x,y) => ({ x:x-size/2, y:y-size/2, w:size, h:size });
     const target = mk(cx,cy);
     const d = size + GAP;
     const cand = [[-d,0],[d,0],[0,-d],[0,d]];
     const neighbors = cand.map(([dx,dy]) => mk(cx+dx,cy+dy))
-      .filter(r => r.x >= 0 && r.y >= 0 && r.x+r.w <= W && r.y+r.h <= H);
+      .filter(r => r.x >= 0 && r.y >= 0 && r.x+r.w <= W && r.y+r.h <= H && distToCenter(r,W,H) >= DOT_R);
     return { target, neighbors, W, H };
   }
 
@@ -191,13 +211,6 @@
     const spec = currentTrialSpec();
     const L = layout(spec.size, spec.cell);
     stage.innerHTML = '';
-    // 3x3 구분선
-    [1,2].forEach(i => {
-      const v = document.createElement('div'); v.className='gridline';
-      Object.assign(v.style,{left:(L.W*i/3)+'px',top:0,width:'1px',height:'100%'}); stage.appendChild(v);
-      const h = document.createElement('div'); h.className='gridline';
-      Object.assign(h.style,{top:(L.H*i/3)+'px',left:0,height:'1px',width:'100%'}); stage.appendChild(h);
-    });
     const draw = (r, cls) => {
       const d = document.createElement('div'); d.className = 'btnbox '+cls;
       Object.assign(d.style,{left:r.x+'px',top:r.y+'px',width:r.w+'px',height:r.h+'px'});
@@ -223,7 +236,7 @@
     const x = e.clientX - rect.left, y = e.clientY - rect.top;
     const { spec, L } = S.trial;
     // 중앙 빨간 원 위에 엄지를 올려두는 터치(목표 버튼 밖)는 무시
-    if (Math.hypot(x - L.W/2, y - L.H/2) <= 32 && !inside(x,y,L.target)) return;
+    if (Math.hypot(x - L.W/2, y - L.H/2) <= DOT_R && !inside(x,y,L.target)) return;
     S.busy = true;
     const rt = Math.round(performance.now() - S.shownAt);
     let hit = 0, kind = 'empty';
@@ -242,6 +255,7 @@
         touch_x:x.toFixed(1), touch_y:y.toFixed(1),
         target_cx:(T.x+T.w/2).toFixed(1), target_cy:(T.y+T.h/2).toFixed(1),
         offset_x:(x-(T.x+T.w/2)).toFixed(1), offset_y:(y-(T.y+T.h/2)).toFixed(1),
+        start_dist:Math.hypot(T.x+T.w/2-L.W/2, T.y+T.h/2-L.H/2).toFixed(1),
         hit, miss:hit?0:1, miss_type:kind, rt_ms:rt,
         stage_w:L.W, stage_h:L.H, timestamp:new Date().toISOString()
       });
