@@ -133,16 +133,18 @@
     Math.max(r.x - W/2, 0, W/2 - (r.x+r.w)),
     Math.max(r.y - H/2, 0, H/2 - (r.y+r.h)));
 
-  // 지정 구역(3x3) 안에서 목표 중심을 무작위 추출 (구역 경계선에서 1pt 안쪽)
+  // 지정 구역(3x3) 안에서 목표 중심을 무작위 추출 (버튼 전체가 구역을 넘지 않음)
   function randomCenter(cell, W, H){
     const col = cell % 3, row = Math.floor(cell/3);
-    const range = (i, len) => [Math.max(i*len/3 + 1, MAXS/2 + EDGE), Math.min((i+1)*len/3 - 1, len - MAXS/2 - EDGE)];
+    const range = (i, len) => [Math.max(i*len/3 + MAXS/2, MAXS/2 + EDGE), Math.min((i+1)*len/3 - MAXS/2, len - MAXS/2 - EDGE)];
     const [x0,x1] = range(col, W), [y0,y1] = range(row, H);
     let cx, cy, n = 0;
     do {
       cx = x0 + Math.random()*(x1-x0);
       cy = y0 + Math.random()*(y1-y0);
     } while (distToCenter({ x:cx-MAXS/2, y:cy-MAXS/2, w:MAXS, h:MAXS }, W, H) < DOT_R + EDGE && ++n < 1000);
+    // 화면이 낮아 빨간 원을 다 피할 수 없으면 구역의 위/아래 끝에 배치
+    if (n >= 1000) cy = Math.random() < .5 ? y0 : y1;
     return { cx, cy };
   }
 
