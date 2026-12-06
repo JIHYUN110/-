@@ -70,6 +70,17 @@
     <p class="small">크기 순서는 참가자 번호에 따라 자동으로 균형 배치(라틴방격)됩니다. 버튼 크기는 화면 CSS px(=pt) 기준이며 폰 화면 너비 393pt(아이폰 16)를 전제로 합니다.</p>
     <p id="msg" style="color:#e0533d;margin:6px 0 0"></p>
     <button class="btn" id="btn-start">연습 시작</button>
+    <button class="btn ghost" id="btn-saved">저장된 결과 불러오기</button>
+  </section>
+
+  <!-- 1-2. 저장된 결과 -->
+  <section class="screen" id="s-saved">
+    <h2>저장된 결과</h2>
+    <p class="small">이 폰/브라우저에 자동 저장된 참가자별 결과입니다. 실험을 끝까지 마친 경우에만 남아 있습니다.</p>
+    <div id="saved-list"></div>
+    <p class="small" id="saved-msg"></p>
+    <textarea id="saved-box" readonly style="width:100%;height:110px;font-size:11px;border:1px solid var(--line);border-radius:8px;display:none"></textarea>
+    <button class="btn ghost" id="btn-saved-back">돌아가기</button>
   </section>
 
   <!-- 2. 안내 / 휴식 -->
@@ -305,6 +316,34 @@
     try { await navigator.clipboard.writeText(box.value); $('copy-msg').textContent = '복사되었습니다. 메모/메신저에 붙여넣어 CSV로 저장하세요.'; }
     catch(e){ $('copy-msg').textContent = '자동 복사 실패: 상자가 선택되어 있으니 복사하세요.'; }
   };
+  // ---------- 저장된 결과 불러오기 ----------
+  const downloadCSV = (csv, name) => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], {type:'text/csv;charset=utf-8'})); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+  };
+  $('btn-saved').onclick = () => {
+    const list = $('saved-list'); list.innerHTML = ''; $('saved-box').style.display = 'none'; $('saved-msg').textContent = '';
+    let keys = [];
+    try { for (let i=0;i<localStorage.length;i++){ const k = localStorage.key(i); if (/^touchexp_p\d+$/.test(k)) keys.push(k); } } catch(e){}
+    keys.sort((a,b) => a.slice(10) - b.slice(10));
+    if (!keys.length) list.innerHTML = '<p>저장된 결과가 없습니다.</p>';
+    keys.forEach(k => {
+      const csv = localStorage.getItem(k), pid = k.slice(10), n = csv.split(String.fromCharCode(10)).length - 1;
+      const row = document.createElement('div'); row.className = 'card';
+      row.innerHTML = `<b>참가자 ${pid}</b> · ${n}회<button class="btn">CSV 파일로 저장</button><button class="btn ghost">CSV 복사</button>`;
+      const [b1,b2] = row.querySelectorAll('button');
+      b1.onclick = () => downloadCSV(csv, `touch_experiment_P${pid}.csv`);
+      b2.onclick = async () => {
+        const box = $('saved-box'); box.style.display = 'block'; box.value = csv; box.focus(); box.select();
+        try { await navigator.clipboard.writeText(csv); $('saved-msg').textContent = `참가자 ${pid} 복사되었습니다.`; }
+        catch(e){ $('saved-msg').textContent = '자동 복사 실패: 상자가 선택되어 있으니 복사하세요.'; }
+      };
+      list.appendChild(row);
+    });
+    show('s-saved');
+  };
+  $('btn-saved-back').onclick = () => show('s-setup');
   let armed = false;
   $('btn-restart').onclick = () => {
     if (!armed) { armed = true; $('btn-restart').textContent = '데이터가 사라집니다. 한 번 더 누르면 처음으로'; return; }
